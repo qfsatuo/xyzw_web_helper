@@ -59,6 +59,9 @@ const applyTheme = () => {
 
 applyTheme();
 
+// 后台节拍器：让 WebSocket 心跳在标签页切到后台时仍能按时发送
+startBgTicker();
+
 // 挂载应用
 startBgTicker();
 app.mount("#app");

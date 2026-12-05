@@ -1085,6 +1085,8 @@ export class XyzwWebSocketClient {
   _setupHeartbeat() {
     // 延迟3秒后开始发送第一个心跳，避免连接刚建立就发送
     const socket = this.socket;
+    // 以本次连接为基准，后台兜底不会抢在首个心跳之前发
+    this.lastHeartbeatAt = Date.now();
     const heartbeatTimer = setTimeout(() => {
       if (this.heartbeatStartTimer !== heartbeatTimer) return;
       this.heartbeatStartTimer = null;
@@ -1594,6 +1596,10 @@ export class XyzwWebSocketClient {
         this.offBgHeartbeat = null;
       }
       this.heartbeatTimer = null;
+    }
+    if (this.offBgHeartbeat) {
+      this.offBgHeartbeat();
+      this.offBgHeartbeat = null;
     }
     if (this.sendQueueTimer) {
       clearInterval(this.sendQueueTimer);
