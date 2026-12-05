@@ -6,9 +6,8 @@ import { computed, ref, watch } from "vue";
 import useIndexedDB from "@/hooks/useIndexedDB";
 import router from "@/router";
 import { g_utils } from "@/utils/bonProtocol";
-import { gameReservations, isGameTokenRunning } from "@/utils/gameReservations";
-
 import { logInfo } from "@/utils/frontendLog";
+import { gameReservations, isGameTokenRunning } from "@/utils/gameReservations";
 import { gameLogger, tokenLogger, wsLogger } from "@/utils/logger";
 import { generateRandomSeed } from "@/utils/randomSeed";
 import {

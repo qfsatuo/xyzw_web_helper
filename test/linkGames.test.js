@@ -353,6 +353,8 @@ test("assistant transport cannot open or reconnect while an online game owns the
       "./bonProtocol.js": { g_utils: {} },
       "./helperTaskRunner.js": { sleep: async () => {} },
       "./logger.js": { gameLogger: logger, wsLogger: logger },
+      // 单测里没有真实 Worker 节拍器
+      "./bgTicker.js": { onBgTick: () => () => {} },
     },
     {
       WebSocket: class {

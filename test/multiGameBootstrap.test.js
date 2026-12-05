@@ -101,7 +101,12 @@ test("multi-game bootstrap gates every game runtime behind the storage bridge", 
   const staticScriptSources = [
     ...multiGameHtml.matchAll(/<script\s+src="([^"]+)"/g),
   ].map((match) => match[1]);
-  assert.deepEqual(staticScriptSources, ["multi-game-storage-bridge.js"]);
+  // PR #436 起多开页先加载 ws-trace 调试钩子，但真正的账号隔离仍由 bridge 把关。
+  assert.deepEqual(staticScriptSources, [
+    "ws-trace.js?v=4",
+    "multi-game-storage-bridge.js",
+  ]);
+  assert.equal(staticScriptSources.at(-1), "multi-game-storage-bridge.js");
 
   for (const runtimeFile of expectedRuntimeFiles) {
     assert.ok(multiGameHtml.includes(`"${runtimeFile}"`), runtimeFile);

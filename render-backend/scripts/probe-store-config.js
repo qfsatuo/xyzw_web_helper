@@ -1,3 +1,4 @@
+/* eslint-disable node/prefer-global/buffer, node/prefer-global/process */
 /**
  * 商店商品价格探测脚本
  *

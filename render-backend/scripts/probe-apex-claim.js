@@ -1,3 +1,4 @@
+/* eslint-disable node/prefer-global/buffer, node/prefer-global/process */
 /**
  * 逐鹿盐山（APEX）领奖命令探测脚本
  *

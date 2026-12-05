@@ -10,7 +10,12 @@ import ts from "typescript";
  * @returns {Promise<object>} Runtime exports from the transpiled source.
  */
 export async function loadModule(url, dependencies = {}, globals = {}) {
-  const source = await readFile(url, "utf8");
+  // 源码里可能带有 Vite 专属的 import.meta（如 import.meta.env.DEV）。
+  // vm 以 Script 解析时 import.meta 是语法错误，这里统一替换成可注入的占位对象。
+  const source = (await readFile(url, "utf8")).replace(
+    /\bimport\.meta\b/g,
+    "__importMeta",
+  );
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
@@ -23,6 +28,7 @@ export async function loadModule(url, dependencies = {}, globals = {}) {
     outputText,
     {
       exports,
+      __importMeta: { env: {}, url: url.href },
       require(name) {
         if (!Object.hasOwn(dependencies, name))
           throw new Error(`Unexpected dependency: ${name}`);

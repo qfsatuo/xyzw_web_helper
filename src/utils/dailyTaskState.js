@@ -205,13 +205,6 @@ export async function fillHangUpTime({
 }
 
 /**
- * CDN base URL for official game configuration data.
- * The version string comes from data/version.json on the CDN, not from
- * system_getdatabundlever (whose dataBundleVer is a Cocos bundle hash).
- */
-const CDN_BASE = "https://xxz-xyzw-res.hortorgames.com";
-
-/**
  * Load task targets from the official CDN data, versioned via data/version.json.
  * Only immutable configuration is cached; role progress is never cached here.
  * @param {object} tokenStore Live command transport (unused; kept for API compat).

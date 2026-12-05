@@ -3,9 +3,17 @@ import { test } from "node:test";
 import * as stateHelpers from "../src/utils/dailyTaskState.js";
 import { loadModule } from "./helpers/loadModule.js";
 
+// 竞技场有 6:00-22:00 的时段限制，测试固定到中午，避免夜间跑测试时被判为跳过。
+class NoonDate extends Date {
+  getHours() {
+    return 12;
+  }
+}
+
 const { DailyTaskRunner } = await loadModule(
   new URL("../src/utils/dailyTaskRunner.js", import.meta.url),
   { "@/utils/dailyTaskState": stateHelpers },
+  { Date: NoonDate },
 );
 const definitions = [
   [1, 1, 1],
