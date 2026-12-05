@@ -364,7 +364,11 @@ window.parseRemoteBundleVers = function (settingsObj) {
 }
 
 window.loadRemoteBundleVers = async function () {
-  const manifestUrl = `https://xxz-xyzw.hortorgames.com/login/manifest?platform=hortor&version=0.32.0-android`
+  // 分支参数决定服务端返回哪一套 bundleVers：0.32.0-android 是旧安卓包（2.48.x），
+  // H5 分支要用 0.1.0-androidh5 才能拿到当前线上版本（与在线游戏运行时保持一致）。
+  const manifestVersion =
+    window.MANIFEST_CLIENT_VERSION || '0.1.0-androidh5'
+  const manifestUrl = `https://xxz-xyzw.hortorgames.com/login/manifest?platform=hortor&version=${encodeURIComponent(manifestVersion)}`
   console.log('[remoteAssets] POST manifest', manifestUrl)
 
   const settingsRes = await fetch(
@@ -394,6 +398,15 @@ window.loadRemoteBundleVers = async function () {
 
   const bundleVers = window.parseRemoteBundleVers(settingsObj)
   Object.assign(window._CCSettings.bundleVers, bundleVers)
+  // 同步新增资源包，避免本地 settings 的旧列表漏掉每周更新的活动包。
+  const remoteBundles = window._CCSettings.remoteBundles || []
+  Object.keys(bundleVers).forEach(function (bundleName) {
+    if (bundleName === 'COMMIT_ID' || bundleName === 'codeVersion') return
+    if (remoteBundles.indexOf(bundleName) === -1) {
+      remoteBundles.push(bundleName)
+    }
+  })
+  window._CCSettings.remoteBundles = remoteBundles
   console.log('[remoteAssets] 远程版本已拉取', {
     launcher: bundleVers.launcher,
     game: bundleVers.game,
