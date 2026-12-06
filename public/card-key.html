@@ -24,7 +24,11 @@
         background: #0f1116; border: 1px solid #2c3240; color: #e8ebf2;
         border-radius: 8px; padding: 10px 12px; font-size: 14px; outline: none;
       }
-      input:focus { border-color: #4f7cff; }
+      input:focus, select:focus { border-color: #4f7cff; }
+      select {
+        background: #0f1116; border: 1px solid #2c3240; color: #e8ebf2;
+        border-radius: 8px; padding: 10px 12px; font-size: 14px; outline: none;
+      }
       .row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
       button {
         background: #4f7cff; color: #fff; border: 0; border-radius: 8px;
@@ -48,8 +52,8 @@
       <p class="sub">需要服务端管理密码，密钥不会下发到浏览器。</p>
       <div class="panel">
         <label>
-          设备码（留空则不限设备；默认是本机）
-          <input id="device" placeholder="例如 1ABCDEF-2GHIJKL" />
+          设备码（留空则不绑定设备，任意机器可用）
+          <input id="device" placeholder="粘贴用户启动页显示的本机设备码" />
         </label>
         <label>
           管理密码
@@ -57,12 +61,18 @@
         </label>
         <div class="row">
           <label>
-            到期日
-            <input id="expire" type="date" />
+            卡种
+            <select id="kind">
+              <option value="1">天卡（1 天）</option>
+              <option value="7">周卡（7 天）</option>
+              <option value="30" selected>月卡（30 天）</option>
+              <option value="365">年卡（365 天）</option>
+              <option value="0">永久卡</option>
+            </select>
           </label>
           <label>
             数量（1-200）
-            <input id="count" type="number" min="1" max="200" value="5" />
+            <input id="count" type="number" min="1" max="200" value="1" />
           </label>
         </div>
         <div class="actions">
@@ -76,7 +86,7 @@
     </div>
     <script>
       const passwordInput = document.getElementById("password");
-      const expireInput = document.getElementById("expire");
+      const kindInput = document.getElementById("kind");
       const countInput = document.getElementById("count");
       const output = document.getElementById("output");
       const deviceInput = document.getElementById("device");
@@ -84,29 +94,14 @@
       const createBtn = document.getElementById("create");
       const copyBtn = document.getElementById("copy");
       const pad = (value) => String(value).padStart(2, "0");
-      function fnv1a(text, seed) {
-        let hash = seed;
-        for (let index = 0; index < text.length; index += 1) {
-          hash ^= text.charCodeAt(index);
-          hash = Math.imul(hash, 0x01000193);
-        }
-        return (hash >>> 0).toString(36).padStart(7, "0");
+      // 天/周/月/年 = 从今天起 N 天；永久卡固定 2099-12-31。
+      function expireFor(kind) {
+        const days = Number(kind);
+        if (!days) return "2099-12-31";
+        const date = new Date();
+        date.setDate(date.getDate() + days);
+        return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
       }
-      function deviceFingerprint() {
-        const parts = [
-          navigator.userAgent,
-          navigator.platform || "",
-          navigator.language || "",
-          `${screen.width}x${screen.height}x${screen.colorDepth}`,
-          String(new Date().getTimezoneOffset()),
-          String(navigator.hardwareConcurrency || ""),
-          String(navigator.deviceMemory || ""),
-        ].join("|");
-        return `${fnv1a(parts, 0x811c9dc5)}-${fnv1a(`${parts}#salt`, 0x9e3779b9)}`.toUpperCase();
-      }
-      deviceInput.value = deviceFingerprint();
-      const now = new Date();
-      expireInput.value = `${now.getFullYear() + 1}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 
       createBtn.addEventListener("click", async () => {
         error.textContent = "";
@@ -118,7 +113,7 @@
             headers: { "content-type": "application/json" },
             body: JSON.stringify({
               password: passwordInput.value,
-              expire: expireInput.value,
+              expire: expireFor(kindInput.value),
               count: Number(countInput.value),
               device: deviceInput.value.trim().toUpperCase(),
             }),
