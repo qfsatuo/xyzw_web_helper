@@ -1,3 +1,175 @@
+const CARD_KEY_PREFIX = "XYZW";
+
+function base64UrlDecode(value) {
+  const text = value.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = text + "=".repeat((4 - (text.length % 4)) % 4);
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index++)
+    bytes[index] = binary.charCodeAt(index);
+  return new TextDecoder().decode(bytes);
+}
+
+async function cardKeySignature(secret, payload) {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const digest = new Uint8Array(
+    await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payload)),
+  );
+  return btoa(String.fromCharCode(...digest))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "")
+    .slice(0, 16);
+}
+
+async function handleCardKey(request, env) {
+  const headers = {
+    "content-type": "application/json; charset=utf-8",
+    "access-control-allow-origin": "*",
+    "cache-control": "no-store",
+  };
+  if (request.method === "OPTIONS")
+    return new Response(null, { status: 204, headers });
+  if (request.method !== "POST")
+    return new Response(JSON.stringify({ ok: false, error: "方法不支持" }), {
+      status: 405,
+      headers,
+    });
+  const secret = env?.CARD_KEY_SECRET;
+  if (!secret)
+    return new Response(
+      JSON.stringify({ ok: false, error: "服务端未配置卡密密钥" }),
+      { status: 500, headers },
+    );
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return new Response(JSON.stringify({ ok: false, error: "请求格式错误" }), {
+      status: 400,
+      headers,
+    });
+  }
+  const key = String(body?.key || "").trim();
+  const parts = key.split(".");
+  if (parts.length !== 3 || parts[0] !== CARD_KEY_PREFIX)
+    return new Response(JSON.stringify({ ok: false, error: "卡密格式不正确" }), {
+      status: 400,
+      headers,
+    });
+  const [, payloadPart, signature] = parts;
+  let payload;
+  try {
+    payload = JSON.parse(base64UrlDecode(payloadPart));
+  } catch {
+    payload = null;
+  }
+  if (!payload || typeof payload.exp !== "string")
+    return new Response(JSON.stringify({ ok: false, error: "卡密内容损坏" }), {
+      status: 400,
+      headers,
+    });
+  const expected = await cardKeySignature(secret, payloadPart);
+  if (expected !== signature)
+    return new Response(JSON.stringify({ ok: false, error: "卡密无效" }), {
+      status: 403,
+      headers,
+    });
+  const device = String(body?.device || "").trim().toUpperCase();
+  if (payload.did && String(payload.did).toUpperCase() !== device)
+    return new Response(
+      JSON.stringify({ ok: false, error: "卡密与当前设备不匹配" }),
+      { status: 403, headers },
+    );
+  const expireAt = Date.parse(`${payload.exp}T23:59:59Z`);
+  if (!Number.isFinite(expireAt) || expireAt < Date.now())
+    return new Response(
+      JSON.stringify({ ok: false, error: `卡密已于 ${payload.exp} 过期` }),
+      { status: 403, headers },
+    );
+  return new Response(
+    JSON.stringify({ ok: true, expires: payload.exp, id: payload.id || "" }),
+    { headers },
+  );
+}
+
+async function handleCardKeyGenerate(request, env) {
+  const headers = {
+    "content-type": "application/json; charset=utf-8",
+    "access-control-allow-origin": "*",
+    "cache-control": "no-store",
+  };
+  if (request.method === "OPTIONS")
+    return new Response(null, { status: 204, headers });
+  if (request.method !== "POST")
+    return new Response(JSON.stringify({ ok: false, error: "方法不支持" }), {
+      status: 405,
+      headers,
+    });
+  const secret = env?.CARD_KEY_SECRET;
+  const password = env?.CARD_KEY_ADMIN_PASSWORD;
+  if (!secret || !password)
+    return new Response(
+      JSON.stringify({ ok: false, error: "服务端未配置卡密生成环境变量" }),
+      { status: 500, headers },
+    );
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return new Response(JSON.stringify({ ok: false, error: "请求格式错误" }), {
+      status: 400,
+      headers,
+    });
+  }
+  if (String(body?.password || "") !== password)
+    return new Response(JSON.stringify({ ok: false, error: "管理密码错误" }), {
+      status: 403,
+      headers,
+    });
+  const expire = String(body?.expire || "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(expire))
+    return new Response(
+      JSON.stringify({ ok: false, error: "到期日格式应为 YYYY-MM-DD" }),
+      { status: 400, headers },
+    );
+  if (Date.parse(`${expire}T23:59:59Z`) < Date.now())
+    return new Response(JSON.stringify({ ok: false, error: "到期日已过去" }), {
+      status: 400,
+      headers,
+    });
+  const count = Math.min(200, Math.max(1, Number(body?.count) || 1));
+  const device = String(body?.device || "").trim().toUpperCase();
+  const keys = [];
+  for (let index = 0; index < count; index += 1) {
+    const payload = base64UrlEncode(
+      JSON.stringify({
+        id: crypto.randomUUID().slice(0, 8),
+        exp: expire,
+        ...(device ? { did: device } : {}),
+      }),
+    );
+    keys.push(`${CARD_KEY_PREFIX}.${payload}.${await cardKeySignature(secret, payload)}`);
+  }
+  return new Response(
+    JSON.stringify({ ok: true, expire, device, keys }),
+    { headers },
+  );
+}
+
+function base64UrlEncode(value) {
+  const bytes = new TextEncoder().encode(value);
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -6,7 +178,14 @@ export default {
       return handleGameResource(request);
     }
 
-    // CORS headers
+    if (url.pathname === "/api/card-key/verify") {
+      return handleCardKey(request, env);
+    }
+
+    if (url.pathname === "/api/card-key/generate") {
+      return handleCardKeyGenerate(request, env);
+    }
+
     const corsHeaders = {
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
@@ -14,12 +193,10 @@ export default {
         "Content-Type, Authorization, X-Requested-With",
     };
 
-    // Handle OPTIONS request
     if (request.method === "OPTIONS") {
       return new Response(null, { headers: corsHeaders });
     }
 
-    // Proxy configuration
     const proxies = [
       {
         prefix: "/api/hortor-ucenter",
@@ -67,31 +244,25 @@ export default {
           Referer: "https://open.weixin.qq.com/",
         },
       },
-    ].sort((a, b) => b.prefix.length - a.prefix.length); // Sort by length descending to match longest prefix first
+    ].sort((a, b) => b.prefix.length - a.prefix.length);
 
-    // Find matching proxy
     const proxy = proxies.find((p) => url.pathname.startsWith(p.prefix));
 
     if (proxy) {
-      // Construct new URL
       const targetUrl = new URL(proxy.target);
       targetUrl.pathname = url.pathname.replace(proxy.prefix, "") || "/";
       targetUrl.search = url.search;
 
-      // Prepare request headers
       const newHeaders = new Headers(request.headers);
 
-      // Override headers based on proxy config
       Object.entries(proxy.headers).forEach(([key, value]) => {
         newHeaders.set(key, value);
       });
 
-      // Special handling for Host header (Cloudflare might override it, but good to set intention)
       if (proxy.headers.Host) {
         newHeaders.set("Host", proxy.headers.Host);
       }
 
-      // Create new request
       const newRequest = new Request(targetUrl.toString(), {
         method: request.method,
         headers: newHeaders,
@@ -102,7 +273,6 @@ export default {
       try {
         const response = await fetch(newRequest);
 
-        // Re-create response to add CORS headers
         const newResponse = new Response(response.body, response);
         Object.entries(corsHeaders).forEach(([key, value]) => {
           newResponse.headers.set(key, value);
@@ -117,18 +287,14 @@ export default {
       }
     }
 
-    // Serve static assets (Cloudflare Pages)
-    // If env.ASSETS is available (e.g. in Cloudflare Pages Functions), use it to fetch static assets
     if (env.ASSETS) {
       return env.ASSETS.fetch(request);
     }
 
-    // Default response for non-proxy paths
     return new Response("Not Found", { status: 404, headers: corsHeaders });
   },
 };
 
-// Fixed public game origins. No account, cookie or authorization headers are forwarded.
 export function gameResourceTarget(value, method) {
   const url = new URL(value);
   const prefix = "/api/link-games/";
