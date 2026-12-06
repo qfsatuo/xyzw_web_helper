@@ -38,7 +38,6 @@
   function injectGameButton() {
     var checkCount = 0;
     var maxChecks = 120;
-    // onShow may already have fired before the hook is installed.
     setTimeout(function () {
       if (!_fguiBtnInjected) createDomLauncher();
     }, 5000);
@@ -177,7 +176,7 @@
     var active = script.group && activeGroups[script.group];
     if (active) {
       var message = active.failed
-        ? active.script.versionName + "执行异常，请重新打开游戏窗口后选择��山版本。"
+        ? active.script.versionName + "执行异常，请重新打开游戏窗口后选择凤山版本。"
         : (active.started ? "已经加载" : "正在加载") + active.script.versionName + "，" + script.versionName + "暂不加载。";
       var conflict = new Error(message);
       conflict.scriptConflict = true;
@@ -186,7 +185,6 @@
 
     var controller = new AbortController();
     var timeout = setTimeout(function () { controller.abort(); }, 15000);
-    // Reserve synchronously so rapid clicks cannot fetch both versions.
     var group = script.group ? { script: script, started: false, failed: false } : null;
     if (group) activeGroups[script.group] = group;
     var work = Promise.resolve().then(function () {
@@ -206,13 +204,12 @@
       window._gsjcFreeLoaded[src] = true;
     }).catch(function (error) {
       if (group) {
-        // A runtime error can leave hooks installed; keep the other version blocked.
         if (group.started) group.failed = true;
         else delete activeGroups[script.group];
       }
       if (error && error.name === "AbortError") throw new Error("加载超时，请检查本地服务后重试");
       if (group && group.failed) {
-        throw new Error(String(error && error.message || error) + "；请重新打开游戏窗口后选择岚山版本。");
+        throw new Error(String(error && error.message || error) + "；请重新打开游戏窗口后选择凤山版本。");
       }
       throw error instanceof Error ? error : new Error(String(error));
     });
@@ -288,7 +285,6 @@
     setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 200);
   }
 
-  /* ==================== UI: 本地脚本弹窗 ==================== */
   function showScriptDialog() {
     var old = document.getElementById(PANEL_ID);
     if (old) old.remove();
@@ -345,7 +341,6 @@
     });
   }
 
-  /* ==================== 启动 ==================== */
   function bootstrap() {
     if (window.__multi && (window.__multi.loginOnly || window.__multi.disposed)) return;
     injectGameButton();
