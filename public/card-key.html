@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>卡密生成器</title>
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        margin: 0; min-height: 100vh; display: flex; justify-content: center;
+        background: #0f1116; color: #e8ebf2;
+        font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+        padding: 32px 16px;
+      }
+      .box { width: min(720px, 100%); }
+      h1 { font-size: 20px; margin: 0 0 6px; }
+      .sub { color: #8b93a3; font-size: 13px; margin: 0 0 24px; }
+      .panel {
+        background: #171a22; border: 1px solid #262b36; border-radius: 14px;
+        padding: 20px; display: grid; gap: 14px;
+      }
+      label { display: grid; gap: 6px; font-size: 13px; color: #a9b1c0; }
+      input {
+        background: #0f1116; border: 1px solid #2c3240; color: #e8ebf2;
+        border-radius: 8px; padding: 10px 12px; font-size: 14px; outline: none;
+      }
+      input:focus { border-color: #4f7cff; }
+      .row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+      button {
+        background: #4f7cff; color: #fff; border: 0; border-radius: 8px;
+        padding: 11px 16px; font-size: 14px; cursor: pointer;
+      }
+      button:disabled { opacity: .6; cursor: not-allowed; }
+      button.ghost { background: #232838; }
+      .actions { display: flex; gap: 10px; }
+      .error { color: #ef5350; font-size: 13px; min-height: 18px; margin: 0; }
+      textarea {
+        width: 100%; min-height: 180px; resize: vertical; background: #0f1116;
+        border: 1px solid #2c3240; color: #e8ebf2; border-radius: 8px;
+        padding: 12px; font-family: ui-monospace, Menlo, monospace; font-size: 13px;
+      }
+      .tip { color: #8b93a3; font-size: 12px; margin: 10px 0 0; }
+    </style>
+  </head>
+  <body>
+    <div class="box">
+      <h1>卡密生成器</h1>
+      <p class="sub">需要服务端管理密码，密钥不会下发到浏览器。</p>
+      <div class="panel">
+        <label>
+          设备码（留空则不限设备；默认是本机）
+          <input id="device" placeholder="例如 1ABCDEF-2GHIJKL" />
+        </label>
+        <label>
+          管理密码
+          <input id="password" type="password" autocomplete="current-password" placeholder="CARD_KEY_ADMIN_PASSWORD" />
+        </label>
+        <div class="row">
+          <label>
+            到期日
+            <input id="expire" type="date" />
+          </label>
+          <label>
+            数量（1-200）
+            <input id="count" type="number" min="1" max="200" value="5" />
+          </label>
+        </div>
+        <div class="actions">
+          <button id="create">生成卡密</button>
+          <button id="copy" class="ghost">复制全部</button>
+        </div>
+        <p id="error" class="error"></p>
+        <textarea id="output" readonly placeholder="生成的卡密会显示在这里"></textarea>
+        <p class="tip">卡密无状态校验，有效期固定到到期日 23:59:59（UTC）。</p>
+      </div>
+    </div>
+    <script>
+      const passwordInput = document.getElementById("password");
+      const expireInput = document.getElementById("expire");
+      const countInput = document.getElementById("count");
+      const output = document.getElementById("output");
+      const deviceInput = document.getElementById("device");
+      const error = document.getElementById("error");
+      const createBtn = document.getElementById("create");
+      const copyBtn = document.getElementById("copy");
+      const pad = (value) => String(value).padStart(2, "0");
+      function fnv1a(text, seed) {
+        let hash = seed;
+        for (let index = 0; index < text.length; index += 1) {
+          hash ^= text.charCodeAt(index);
+          hash = Math.imul(hash, 0x01000193);
+        }
+        return (hash >>> 0).toString(36).padStart(7, "0");
+      }
+      function deviceFingerprint() {
+        const parts = [
+          navigator.userAgent,
+          navigator.platform || "",
+          navigator.language || "",
+          `${screen.width}x${screen.height}x${screen.colorDepth}`,
+          String(new Date().getTimezoneOffset()),
+          String(navigator.hardwareConcurrency || ""),
+          String(navigator.deviceMemory || ""),
+        ].join("|");
+        return `${fnv1a(parts, 0x811c9dc5)}-${fnv1a(`${parts}#salt`, 0x9e3779b9)}`.toUpperCase();
+      }
+      deviceInput.value = deviceFingerprint();
+      const now = new Date();
+      expireInput.value = `${now.getFullYear() + 1}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+
+      createBtn.addEventListener("click", async () => {
+        error.textContent = "";
+        output.value = "";
+        createBtn.disabled = true;
+        try {
+          const response = await fetch("/api/card-key/generate", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              password: passwordInput.value,
+              expire: expireInput.value,
+              count: Number(countInput.value),
+              device: deviceInput.value.trim().toUpperCase(),
+            }),
+          });
+          const data = await response.json();
+          if (!response.ok || !data.ok) throw new Error(data.error || "生成失败");
+          output.value = data.keys.join("\n");
+          document.querySelector(".tip").textContent = data.device
+            ? `已生成 ${data.keys.length} 张，仅绑定设备 ${data.device} 可用。`
+            : `已生成 ${data.keys.length} 张，未绑定设备（任意机器可用）。`;
+        } catch (err) {
+          error.textContent = err.message;
+        } finally {
+          createBtn.disabled = false;
+        }
+      });
+
+      copyBtn.addEventListener("click", async () => {
+        if (!output.value) return;
+        try {
+          await navigator.clipboard.writeText(output.value);
+          copyBtn.textContent = "已复制";
+          setTimeout(() => (copyBtn.textContent = "复制全部"), 1500);
+        } catch {
+          output.select();
+        }
+      });
+    </script>
+  </body>
+</html>
