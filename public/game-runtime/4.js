@@ -17,8 +17,6 @@
   var scriptBase = new URL("./", document.currentScript && document.currentScript.src || location.href).href;
   var fetchLocal = window.fetch.bind(window);
   var localScripts = [
-    { name: "老版本岚山", file: "3.js", group: "lanshan", versionName: "旧版本" },
-    { name: "新版本岚山", file: "5.js", group: "lanshan", versionName: "新版本" },
     { name: "盐场开战列表不关闭", file: "6.js" },
     { name: "战斗实时数值", file: "7.js" },
     { name: "自动桃子", file: "8自适应版.js" }
@@ -179,7 +177,7 @@
     var active = script.group && activeGroups[script.group];
     if (active) {
       var message = active.failed
-        ? active.script.versionName + "执行异常，请重新打开游戏窗口后选择岚山版本。"
+        ? active.script.versionName + "执行异常，请重新打开游戏窗口后选择��山版本。"
         : (active.started ? "已经加载" : "正在加载") + active.script.versionName + "，" + script.versionName + "暂不加载。";
       var conflict = new Error(message);
       conflict.scriptConflict = true;
